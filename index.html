@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="repo" content="Kosmas5665/status"><title>status</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#ff6a3d;--bg2:#f0432a;--bg3:#c92a17;--ink:#fff8f2;--card:rgba(120,20,5,.34)}
+*{box-sizing:border-box;margin:0}
+html{height:100%}
+body{min-height:100%;font-family:"Gabarito",system-ui,sans-serif;font-weight:700;color:var(--ink);background:radial-gradient(140vw 90vh at 50% 30%,var(--bg1),var(--bg2) 50%,var(--bg3));background-attachment:fixed;-webkit-font-smoothing:antialiased;transition:background .5s;display:flex;justify-content:center;padding:max(28px,env(safe-area-inset-top)) 22px max(34px,env(safe-area-inset-bottom))}
+body.down{--bg1:#3a2a26;--bg2:#1d1513;--bg3:#0f0a09;--card:rgba(255,248,242,.08)}
+body.wait{--bg1:#5a514e;--bg2:#3b3432;--bg3:#262120;--card:rgba(255,248,242,.08)}
+main{width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;text-align:center}
+/* the coin: stands and turns while the bot runs, lies flat when it is down */
+.stage{height:236px;width:100%;display:grid;place-items:center;perspective:900px;margin-top:6px}
+.coin{width:190px;height:190px;border-radius:50%;position:relative;transform-style:preserve-3d;animation:turn 5.5s linear infinite;
+  background:radial-gradient(circle at 34% 28%,#fff3c4,#ffc64d 38%,#e39a12 78%,#b87400);box-shadow:inset 0 0 0 13px #ffcf63,inset 0 0 0 16px #c98a10,inset 0 -14px 26px rgba(120,60,0,.35),0 26px 0 -6px rgba(90,10,0,.28)}
+.coin:after{content:"";position:absolute;inset:46px;border-radius:50%;box-shadow:inset 0 0 0 7px rgba(150,90,0,.45)}
+@keyframes turn{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+.down .coin,.wait .coin{animation:none;transform:rotateX(74deg) translateY(58px);filter:saturate(.35) brightness(.72);box-shadow:inset 0 0 0 13px #ffcf63,inset 0 0 0 16px #c98a10,0 16px 0 -2px #7a5a14,0 44px 26px rgba(0,0,0,.5)}
+@media (prefers-reduced-motion:reduce){.coin{animation:none}}
+h1{font-weight:900;font-size:clamp(76px,23vw,128px);line-height:.92;letter-spacing:-.04em;margin-top:8px}
+.when{font-size:clamp(24px,6.4vw,32px);line-height:1.15;margin-top:14px}
+.block{width:100%;margin-top:26px;background:var(--card);border-radius:30px;padding:22px 24px;text-align:left;font-size:clamp(22px,5.9vw,28px);line-height:1.3;font-weight:500;overflow-wrap:anywhere}
+.block b{font-weight:900}
+.block div+div{margin-top:8px}
+[hidden]{display:none!important}
+</style></head>
+<body class="wait">
+<main>
+  <div class="stage"><div class="coin"></div></div>
+  <h1 id="big">…</h1>
+  <p class="when" id="when"></p>
+  <div id="blocks" style="width:100%"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), REPO = document.querySelector('meta[name=repo]').content, KEY = location.hash.slice(1).split('&')[0];
+const raw = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), url64 = (s) => raw(s.replace(/-/g, '+').replace(/_/g, '/'));
+const ago = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 1 ? 'less than a minute' : m < 90 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+const at = (t) => { const d = new Date(t), time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'today ' + time : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + time; };
+let beat = null, last = null, note = '';
+async function open(b) {
+  const k = await crypto.subtle.importKey('raw', url64(KEY), 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw(b.iv) }, k, raw(b.ct))));
+}
+// the bot's own words, shown as text: only its bold marks are kept
+function line(s) {
+  const d = document.createElement('div'); let bold = false;
+  for (const part of s.split(/(<\/?b>)/)) { if (part === '<b>') bold = true; else if (part === '</b>') bold = false; else if (part) { const n = document.createElement(bold ? 'b' : 'span'); n.textContent = part.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); d.append(n); } }
+  return d;
+}
+function paint() {
+  const state = !KEY ? 'key' : note && !beat ? 'wait' : !beat ? 'wait' : Date.now() - beat.t > (beat.every || 120000) * 2.5 ? 'down' : 'up';
+  document.body.className = state === 'up' ? '' : state === 'down' ? 'down' : 'wait';
+  $('big').textContent = state === 'up' ? 'running' : state === 'down' ? 'DOWN' : state === 'key' ? 'locked' : '…';
+  $('when').textContent = state === 'key' ? 'This page needs its key. Open it with the link from Telegram.' : !beat ? note || 'asking GitHub' :
+    state === 'up' ? 'last sign of life ' + ago(Date.now() - beat.t) + ' ago' : 'no sign of life since ' + at(beat.t) + ' (' + ago(Date.now() - beat.t) + ')';
+  const box = $('blocks'), sig = (beat?.t || 0) + state + (last ? 1 : 0); if (box.dataset.sig === sig) return; box.dataset.sig = sig; box.textContent = '';
+  if (!beat || state === 'key') return;
+  if (!last) { const b = document.createElement('div'); b.className = 'block'; b.append(line('This key does not open the status. Use the newest link from Telegram.')); return box.append(b); }
+  const lines = String(last.text || '').split('\n').slice(1), groups = [[]]; for (const l of lines) { if (l.trim()) groups.at(-1).push(l); else if (groups.at(-1).length) groups.push([]); }
+  if (state === 'down') groups.unshift(['The Mac is off, asleep or has no internet.', 'Below is the last thing the bot reported.']);
+  for (const g of groups) { if (!g.length) continue; const b = document.createElement('div'); b.className = 'block'; for (const l of g) b.append(line(l)); box.append(b); }
+}
+async function load() {
+  if (!KEY) return paint();
+  try {
+    let r = await fetch('https://api.github.com/repos/' + REPO + '/contents/beat.json?ref=beat', { headers: { accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' });
+    if (r.status === 403 || r.status === 429) r = await fetch('https://raw.githubusercontent.com/' + REPO + '/beat/beat.json?' + Math.floor(Date.now() / 60000), { cache: 'no-store' });   // GitHub asks to slow down: its slower copy
+    if (!r.ok) throw new Error(r.status === 404 ? 'no sign of life on record yet' : 'GitHub said ' + r.status);
+    const b = await r.json(); if (!beat || b.t >= beat.t) { beat = b; last = await open(b).catch(() => null); } note = '';
+  } catch (e) { note = /fetch|network|load/i.test(e.message) ? 'no internet on this device' : e.message; }
+  paint();
+}
+load(); setInterval(load, 120000); setInterval(paint, 5000); addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); addEventListener('hashchange', () => location.reload());
+</script>
+</body></html>
